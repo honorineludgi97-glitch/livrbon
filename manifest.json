@@ -1,0 +1,18 @@
+{
+ "name": "Livrbon",
+ "short_name": "Livrbon",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#1d2320",
+ "theme_color": "#1d2320",
+ "lang": "fr",
+ "icons": [
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}
