@@ -139,7 +139,7 @@ function rafraichir(){if(vue==="programme"&&sale)return;var a=document.activeEle
 
 /* ---------- Navigation ---------- */
 function onglets(){
-  var o=me.role==="chef"?[["programme","🗓️ Programme"],["suivi","📡 Suivi"],["chantiers","📍 Chantiers"],["bons","📄 Bons"],["moi","⚙️"]]:[["tournee","🚛 Ma tournée"],["bons","📄 Mes bons"],["moi","⚙️"]];
+  var o=me.role==="chef"?[["programme","🗓️ Programme"],["suivi","📡 Suivi"],["chantiers","📍 Chantiers"],["tournee","🚛 Ma tournée"],["bons","📄 Bons"],["moi","⚙️"]]:[["tournee","🚛 Ma tournée"],["bons","📄 Mes bons"],["moi","⚙️"]];
   $("#nav").innerHTML=o.map(function(x){var on=vue===x[0]||(vue==="chantier-form"&&x[0]==="chantiers");return '<button data-v="'+x[0]+'" class="'+(on?"on":"")+'">'+x[1]+'</button>'}).join("");
 }
 function render(){
@@ -215,7 +215,7 @@ function enregistrerChantier(id){
 }
 
 /* ---------- CHEF : programme ---------- */
-function chauffeurs(){return D.membres.filter(function(m){return m.role==="chauffeur"})}
+function chauffeurs(){return D.membres.slice().sort(function(a,b){return (a.role==="chef")-(b.role==="chef")})}
 function vProgramme(){
   var h='<div class="card"><div class="t">🗓️ Programmer un chantier</div>';
   if(!D.chantiers.length)return h+'<div class="info">Crée d\'abord un chantier dans 📍 Chantiers.</div></div>';
@@ -229,8 +229,8 @@ function vProgramme(){
   h+='<label>Heure d\'arrivée</label><input id="p-heure" type="time" value="07:00">';
   h+='<label>Chauffeurs / sous-traitants</label>';
   var cf=chauffeurs();
-  if(!cf.length)h+='<div class="info">Aucun chauffeur dans l\'équipe. Chaque chauffeur doit ouvrir Livrbon une fois avec le code <b>'+esc(me.code)+'</b>.</div>';
-  cf.forEach(function(m){h+='<label class="chk"><input type="checkbox" class="p-cf" value="'+m.id+'"> '+typeLabel(m.type)+' '+esc(m.nom)+'</label>'});
+  if(!cf.filter(function(m){return m.role!=="chef"}).length)h+='<div class="info">Aucun chauffeur dans l\'équipe. Chaque chauffeur doit ouvrir Livrbon une fois avec le code <b>'+esc(me.code)+'</b>. Pour tester seul, coche-toi toi-même : ça arrive dans 🚛 Ma tournée.</div>';
+  cf.forEach(function(m){h+='<label class="chk"><input type="checkbox" class="p-cf" value="'+m.id+'"> '+(m.role==="chef"?"👷 "+esc(m.nom)+" (chef)"+(m.id===uid?" – moi":""):typeLabel(m.type)+' '+esc(m.nom))+'</label>'});
   h+='<label>Consignes pour ce jour (tonnage, engin à livrer…)</label><textarea id="p-note" placeholder="ex. 18 t BBSG 0/10, finisseur à déposer"></textarea>';
   h+='<div class="acts"><button class="btn p" data-a="p-envoyer">📲 Envoyer aux chauffeurs</button></div></div>';
   var jours={};D.missions.filter(function(x){return x.jour>=aujourdhui()}).forEach(function(x){(jours[x.jour]=jours[x.jour]||[]).push(x)});
