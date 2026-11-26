@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d2320">
+<title>Livrbon</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--ink:#1d2320;--mute:#66706a;--line:#dde1dc;--brand:#e8710a;--brand2:#b85200;--ok:#1f8a4c;--warn:#b42318;--blue:#1d5fae}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#1d2320;color:#fff;padding:12px 16px 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+header h1{margin:0;font-size:22px}header h1 span{color:var(--brand)}
+header .who{font-size:12px;color:#b9c2bc;text-align:right}
+nav{display:flex;background:#1d2320;position:sticky;top:0;z-index:500;overflow-x:auto}
+nav button{flex:1;background:none;border:0;color:#cfd6d1;padding:12px 6px;font-size:14px;border-bottom:3px solid transparent;white-space:nowrap}
+nav button.on{color:#fff;border-color:var(--brand);font-weight:600}
+main{padding:12px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{justify-content:space-between}
+.t{font-weight:600;font-size:17px}.m{color:var(--mute);font-size:14px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 12px;font-size:15px;cursor:pointer;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;gap:4px;min-height:44px}
+.btn.p{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.btn.g{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.b{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.s{padding:6px 10px;font-size:14px;min-height:38px}
+.btn.r{color:var(--warn)}
+.btn:disabled{opacity:.45}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input,textarea,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:16px;font-family:inherit;background:#fff}
+textarea{min-height:60px}
+.tag{font-size:12px;padding:3px 9px;border-radius:20px;background:#eef0ed;color:var(--mute);white-space:nowrap}
+.st-envoye{background:#fdecdc;color:var(--brand2)}.st-recu{background:#e3edfb;color:var(--blue)}
+.st-route,.st-charge{background:#fff4c2;color:#7a5b00}.st-attente{background:#e3edfb;color:var(--blue)}.st-arrive{background:#dcf3e5;color:var(--ok)}.st-fin{background:#1f8a4c;color:#fff}
+.empty{text-align:center;color:var(--mute);padding:30px 10px}
+.info{background:#fff7ed;border:1px solid #fbd7b0;border-radius:10px;padding:10px;font-size:14px;margin-bottom:10px}
+#map{height:300px;border-radius:10px;border:1px solid var(--line);margin-top:6px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:1000}
+#modal .box{background:#fff;width:100%;max-width:760px;max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px}
+canvas.pad{width:100%;height:150px;border:2px dashed #b9c2bc;border-radius:10px;touch-action:none;background:#fff}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1d2320;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;display:none;z-index:2000;max-width:90vw;text-align:center}
+.steps{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+.chk{display:flex;align-items:center;gap:8px;padding:6px 0}.chk input{width:22px;height:22px}
+.bon img{max-width:240px;border-bottom:1px solid var(--ink)}
+.big{font-size:20px;font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>Livr<span>bon</span></h1><div class="who" id="who"></div></header>
+<nav id="nav"></nav>
+<main id="app"><div class="empty">Chargement…</div></main>
+<div id="modal"><div class="box" id="mbox"></div></div>
+<div id="toast"></div>
+<script>
+/* ====== CONFIG FIREBASE (à remplir par Claude avec les infos de Jean) ====== */
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAvQiF7Bg5zfrNza8iC1Bxi4yXYzSngkh4",
+  authDomain: "livrbon-c5234.firebaseapp.com",
+  projectId: "livrbon-c5234",
+  appId: "1:1019588336618:web:de25b48fac4bc1011bb093"
+};
+</script>
+<script>
+{
+"use strict";
+var ENTREPRISE = "LH Pro TP";
+var TYPES = [["enrobe","🚛 Camion enrobé"],["porte","🚚 Porte-engins"],["chargeuse","🚜 Chargeuse"],["balayeuse","🧹 Balayeuse"],["pelleteuse","⛏️ Pelleteuse"],["autre","➕ Autre"]];
+var ETAPES = [["envoye","Envoyé"],["recu","✅ Reçu"],["route","🛣️ En route"],["charge","🏭 Chargé"],["arrive","📍 Arrivé"],["attente","🔁 Tour suivant"],["fin","🏁 Fini"]];
+var me = null, db = null, uid = null, teamRef = null;
+var D = {chantiers:[], missions:[], membres:[], bons:[]};
+var vue = "", editChantier = null, jourVu = "", unsub = [];
+var pads = {};
+
+function $(s){return document.querySelector(s)}
+function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function toast(t){var e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(function(){e.style.display="none"},2600)}
+function p2(n){return String(n).padStart(2,"0")}
+function isoJour(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())}
+function aujourdhui(){return isoJour(new Date())}
+function demain(){var d=new Date();d.setDate(d.getDate()+1);return isoJour(d)}
+function jourTxt(iso){if(!iso)return "";var p=iso.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]);var j=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"][d.getDay()];return j+" "+p[2]+"/"+p[1]}
+function maintenant(){var n=new Date();return jourTxt(isoJour(n))+" "+p2(n.getHours())+"h"+p2(n.getMinutes())}
+function typeLabel(k){var t=TYPES.find(function(x){return x[0]===k});return t?t[1]:"➕ Autre"}
+function etapeLabel(k){var t=ETAPES.find(function(x){return x[0]===k});return t?t[1]:k}
+function lienWaze(c){return "https://waze.com/ul?ll="+c.lat+","+c.lng+"&navigate=yes"}
+function lienMaps(c){return "https://www.google.com/maps/dir/?api=1&destination="+c.lat+","+c.lng}
+function chantier(id){return D.chantiers.find(function(c){return c.id===id})}
+function ouvrir(h){$("#mbox").innerHTML=h;$("#modal").style.display="flex"}
+function fermer(){$("#modal").style.display="none";$("#mbox").innerHTML=""}
+function demander(q,ok){ouvrir('<div class="t">'+esc(q)+'</div><div class="acts"><button class="btn r" id="q-oui">Oui</button><button class="btn" data-a="fermer">Non</button></div>');$("#q-oui").onclick=function(){fermer();ok()}}
+function err(e){console.error(e);toast("Erreur : "+(e&&e.message?e.message:"réseau")+". Vérifie internet.")}
+
+/* ---------- Démarrage ---------- */
+function charger(){try{me=JSON.parse(localStorage.getItem("livrbon-me")||"null")}catch(e){me=null}}
+function demarrer(){
+  charger();
+  if(FIREBASE_CONFIG.apiKey==="A_REMPLIR"){$("#app").innerHTML='<div class="card"><div class="t">Appli pas encore branchée</div><div class="m">Il manque la configuration Firebase. Claude la met en place avec Jean.</div></div>';return}
+  firebase.initializeApp(FIREBASE_CONFIG);
+  db=firebase.firestore();
+  try{db.enablePersistence({synchronizeTabs:true}).catch(function(){})}catch(e){}
+  firebase.auth().onAuthStateChanged(function(u){
+    if(!u){firebase.auth().signInAnonymously().catch(err);return}
+    uid=u.uid;
+    if(!me){vueConnexion();return}
+    entrer();
+  });
+}
+function vueConnexion(){
+  $("#nav").innerHTML="";$("#who").textContent="";
+  $("#app").innerHTML='<div class="card"><div class="t">Bienvenue sur Livrbon</div><div class="m">Une solution '+ENTREPRISE+'</div>'+
+  '<label>Code de l\'équipe (le même pour tout le monde)</label><input id="l-code" placeholder="ex. ENROBE974" autocapitalize="characters">'+
+  '<label>Ton nom</label><input id="l-nom" placeholder="ex. Jean Honorine">'+
+  '<label>Ton rôle</label><div class="acts"><button class="btn p" data-a="role" data-r="chef">👷 Chef de chantier</button><button class="btn b" data-a="role" data-r="chauffeur">🚛 Chauffeur / sous-traitant</button></div>'+
+  '<div class="m" id="l-type-box" style="display:none"><label>Ton véhicule</label><select id="l-type">'+TYPES.map(function(t){return '<option value="'+t[0]+'">'+t[1]+'</option>'}).join("")+'</select><label>Téléphone</label><input id="l-tel" type="tel" placeholder="0692 …"><div class="acts"><button class="btn b" data-a="role-ok">Entrer</button></div></div></div>';
+}
+function entrer(){
+  teamRef=db.collection("equipes").doc(me.code);
+  teamRef.collection("membres").doc(uid).set({nom:me.nom,role:me.role,type:me.type||"",tel:me.tel||"",vu:firebase.firestore.FieldValue.serverTimestamp()},{merge:true}).catch(err);
+  $("#who").innerHTML=esc(me.nom)+"<br>"+(me.role==="chef"?"Chef":"Chauffeur")+" · "+esc(me.code);
+  unsub.forEach(function(f){f()});unsub=[];
+  unsub.push(teamRef.collection("chantiers").onSnapshot(function(s){D.chantiers=s.docs.map(function(d){return Object.assign({id:d.id},d.data())});D.chantiers.sort(function(a,b){return (a.nom||"").localeCompare(b.nom||"")});rafraichir()},err));
+  unsub.push(teamRef.collection("membres").onSnapshot(function(s){D.membres=s.docs.map(function(d){return Object.assign({id:d.id},d.data())});rafraichir()},err));
+  var depuis=new Date();depuis.setDate(depuis.getDate()-7);
+  unsub.push(teamRef.collection("missions").where("jour",">=",isoJour(depuis)).onSnapshot(function(s){D.missions=s.docs.map(function(d){return Object.assign({id:d.id},d.data())});D.missions.sort(function(a,b){return (a.jour+a.heure).localeCompare(b.jour+b.heure)});rafraichir()},err));
+  unsub.push(teamRef.collection("bons").where("jour",">=",isoJour(depuis)).onSnapshot(function(s){D.bons=s.docs.map(function(d){return Object.assign({id:d.id},d.data())});D.bons.sort(function(a,b){return (b.cree||"").localeCompare(a.cree||"")});rafraichir()},err));
+  vue=me.role==="chef"?"programme":"tournee";jourVu=demain();
+  render();
+}
+var sale=false;
+function rafraichir(){if(vue==="programme"&&sale)return;var a=document.activeElement;if(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT")&&$("#app").contains(a))return;if($("#modal").style.display==="flex")return;if(vue==="chantier-form")return;render()}
+
+/* ---------- Navigation ---------- */
+function onglets(){
+  var o=me.role==="chef"?[["programme","🗓️ Programme"],["suivi","📡 Suivi"],["chantiers","📍 Chantiers"],["bons","📄 Bons"],["moi","⚙️"]]:[["tournee","🚛 Ma tournée"],["bons","📄 Mes bons"],["moi","⚙️"]];
+  $("#nav").innerHTML=o.map(function(x){var on=vue===x[0]||(vue==="chantier-form"&&x[0]==="chantiers");return '<button data-v="'+x[0]+'" class="'+(on?"on":"")+'">'+x[1]+'</button>'}).join("");
+}
+function render(){
+  if(!me)return;onglets();var h="";
+  if(vue==="programme")h=vProgramme();
+  else if(vue==="suivi")h=vSuivi();
+  else if(vue==="chantiers")h=vChantiers();
+  else if(vue==="chantier-form")h=vChantierForm();
+  else if(vue==="tournee")h=vTournee();
+  else if(vue==="bons")h=vBons();
+  else h=vMoi();
+  $("#app").innerHTML=h;
+  if(vue==="chantier-form")initCarte();
+}
+
+/* ---------- CHEF : chantiers ---------- */
+function vChantiers(){
+  var h='<div class="card"><div class="t">📍 Chantiers</div><div class="m">Repère chaque chantier sur la carte avant le jour J. Les chauffeurs recevront le point exact.</div><div class="acts"><button class="btn p" data-a="ch-new">➕ Nouveau chantier</button></div></div>';
+  if(!D.chantiers.length)h+='<div class="empty">Aucun chantier.</div>';
+  D.chantiers.forEach(function(c){
+    var ok=c.lat!=null;
+    h+='<div class="card"><div class="row sp"><div><div class="t">'+esc(c.nom)+'</div>'+(c.centrale?'<div class="m">🏭 Centrale / lieu de chargement</div>':'')+(c.ville?'<div class="m">'+esc(c.ville)+'</div>':'')+'</div><span class="tag '+(ok?"st-arrive":"st-envoye")+'">'+(ok?"Point GPS ✅":"Pas de point ⚠️")+'</span></div>';
+    if(c.consignes)h+='<div class="m">📝 '+esc(c.consignes)+'</div>';
+    if(c.telChef)h+='<div class="m">📞 '+esc(c.telChef)+'</div>';
+    h+='<div class="acts">'+(ok?'<a class="btn s" href="'+lienWaze(c)+'" target="_blank" rel="noopener">🚗 Waze</a><a class="btn s" href="'+lienMaps(c)+'" target="_blank" rel="noopener">🗺️ Maps</a>':'')+'<button class="btn s" data-a="ch-edit" data-id="'+c.id+'">✏️ Modifier</button><button class="btn s r" data-a="ch-del" data-id="'+c.id+'">🗑️</button></div></div>';
+  });
+  return h;
+}
+var carte=null,marque=null,posTmp=null;
+function vChantierForm(){
+  var c=editChantier&&editChantier!=="new"?chantier(editChantier):null;c=c||{};
+  posTmp=c.lat!=null?{lat:c.lat,lng:c.lng}:null;
+  return '<div class="card"><div class="t">'+(c.id?"Modifier le chantier":"Nouveau chantier")+'</div>'+
+  '<label>Nom du chantier *</label><input id="c-nom" value="'+esc(c.nom)+'" placeholder="ex. RD Saint-Leu – rabotage">'+
+  '<label>Ville / secteur</label><input id="c-ville" value="'+esc(c.ville)+'" placeholder="ex. Saint-Leu">'+
+  '<label class="chk"><input type="checkbox" id="c-centrale"'+(c.centrale?' checked':'')+'> 🏭 C\'est une centrale d\'enrobé / carrière (lieu de chargement)</label>'+
+  '<label>Position du chantier *</label><div class="acts" style="margin-top:0"><button class="btn b" data-a="gps-ici">📡 Je suis sur place</button><button class="btn s" data-a="carte-sat">🛰️ Satellite / Plan</button></div>'+
+  '<div class="m">Ou touche la carte à l\'endroit exact (zoome avec deux doigts).</div><div id="map"></div><div class="m" id="c-pos">'+(posTmp?"✓ "+posTmp.lat.toFixed(6)+", "+posTmp.lng.toFixed(6):"Aucun point choisi")+'</div>'+
+  '<label>Consignes d\'accès</label><textarea id="c-cons" placeholder="ex. après le rond-point, gyrophare orange à droite">'+esc(c.consignes)+'</textarea>'+
+  '<label>Téléphone du chef sur place</label><input id="c-tel" type="tel" value="'+esc(c.telChef||me.tel||"")+'" placeholder="0692 …">'+
+  '<div class="acts"><button class="btn p" data-a="ch-save" data-id="'+(c.id||"")+'">✅ Enregistrer</button><button class="btn" data-a="ch-annuler">Annuler</button></div></div>';
+}
+var fondPlan,fondSat,surSat=false;
+function initCarte(){
+  if(!window.L){$("#map").outerHTML='<div class="info">Carte indisponible (pas de réseau ?). Utilise « Je suis sur place ».</div>';return}
+  carte=L.map("map").setView(posTmp?[posTmp.lat,posTmp.lng]:[-21.13,55.53],posTmp?17:10);
+  fondPlan=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"});
+  fondSat=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Esri"});
+  (surSat?fondSat:fondPlan).addTo(carte);
+  marque=null;if(posTmp)placer(posTmp.lat,posTmp.lng,false);
+  carte.on("click",function(e){placer(e.latlng.lat,e.latlng.lng,false)});
+  setTimeout(function(){carte.invalidateSize()},250);
+}
+function placer(lat,lng,zoom){
+  posTmp={lat:+lat.toFixed(6),lng:+lng.toFixed(6)};
+  if(marque)marque.setLatLng([lat,lng]);else marque=L.marker([lat,lng]).addTo(carte);
+  if(zoom)carte.setView([lat,lng],18);
+  var e=$("#c-pos");if(e)e.textContent="✓ Point choisi : "+posTmp.lat+", "+posTmp.lng;
+}
+function gpsIci(){
+  if(!navigator.geolocation){toast("GPS indisponible sur ce téléphone");return}
+  toast("⏳ Recherche de ta position…");
+  navigator.geolocation.getCurrentPosition(function(p){placer(p.coords.latitude,p.coords.longitude,true);toast("Position trouvée (± "+Math.round(p.coords.accuracy)+" m) ✓")},
+  function(e){toast(e.code===1?"Autorise la localisation pour Livrbon dans Chrome":"Position introuvable, active le GPS")},{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+}
+function enregistrerChantier(id){
+  var nom=$("#c-nom").value.trim();if(!nom){toast("Le nom du chantier est obligatoire");return}
+  if(!posTmp){toast("Choisis la position : touche la carte ou « Je suis sur place »");return}
+  var o={nom:nom,centrale:$("#c-centrale").checked,ville:$("#c-ville").value.trim(),lat:posTmp.lat,lng:posTmp.lng,consignes:$("#c-cons").value.trim(),telChef:$("#c-tel").value.trim(),maj:maintenant(),par:me.nom};
+  var ref=id?teamRef.collection("chantiers").doc(id):teamRef.collection("chantiers").doc();
+  ref.set(o,{merge:true}).then(function(){toast("Chantier enregistré ✓")}).catch(err);
+  editChantier=null;vue="chantiers";render();
+}
+
+/* ---------- CHEF : programme ---------- */
+function chauffeurs(){return D.membres.filter(function(m){return m.role==="chauffeur"})}
+function vProgramme(){
+  var h='<div class="card"><div class="t">🗓️ Programmer un chantier</div>';
+  if(!D.chantiers.length)return h+'<div class="info">Crée d\'abord un chantier dans 📍 Chantiers.</div></div>';
+  h+='<label>Jour</label><input type="date" id="p-jour" value="'+jourVu+'">';
+  var chs=D.chantiers.filter(function(c){return !c.centrale}),cts=D.chantiers.filter(function(c){return c.centrale});
+  if(!chs.length)return h+'<div class="info">Crée d\'abord un chantier (pas une centrale) dans 📍 Chantiers.</div></div>';
+  h+='<label>Chantier</label><select id="p-ch">'+chs.map(function(c){return '<option value="'+c.id+'">'+esc(c.nom)+(c.lat==null?" (sans point ⚠️)":"")+'</option>'}).join("")+'</select>';
+  h+='<label>Centrale de chargement</label><select id="p-ct"><option value="">— aucune (pas de chargement) —</option>'+cts.map(function(c){return '<option value="'+c.id+'">🏭 '+esc(c.nom)+'</option>'}).join("")+'</select>';
+  if(!cts.length)h+='<div class="m">Astuce : crée la centrale dans 📍 Chantiers en cochant « 🏭 centrale ».</div>';
+  h+='<label>Nombre de tours (rotations centrale → chantier) par chauffeur</label><input id="p-tours" type="number" min="1" max="20" value="1" inputmode="numeric">';
+  h+='<label>Heure d\'arrivée</label><input id="p-heure" type="time" value="07:00">';
+  h+='<label>Chauffeurs / sous-traitants</label>';
+  var cf=chauffeurs();
+  if(!cf.length)h+='<div class="info">Aucun chauffeur dans l\'équipe. Chaque chauffeur doit ouvrir Livrbon une fois avec le code <b>'+esc(me.code)+'</b>.</div>';
+  cf.forEach(function(m){h+='<label class="chk"><input type="checkbox" class="p-cf" value="'+m.id+'"> '+typeLabel(m.type)+' '+esc(m.nom)+'</label>'});
+  h+='<label>Consignes pour ce jour (tonnage, engin à livrer…)</label><textarea id="p-note" placeholder="ex. 18 t BBSG 0/10, finisseur à déposer"></textarea>';
+  h+='<div class="acts"><button class="btn p" data-a="p-envoyer">📲 Envoyer aux chauffeurs</button></div></div>';
+  var jours={};D.missions.filter(function(x){return x.jour>=aujourdhui()}).forEach(function(x){(jours[x.jour]=jours[x.jour]||[]).push(x)});
+  var ks=Object.keys(jours).sort();
+  h+='<div class="card"><div class="t">Déjà programmé</div>';
+  if(!ks.length)h+='<div class="m">Rien pour l\'instant.</div>';
+  ks.forEach(function(k){
+    h+='<div style="border-top:1px solid var(--line);padding:8px 0"><b>'+jourTxt(k)+'</b>';
+    jours[k].forEach(function(x){h+='<div class="row sp" style="margin-top:4px"><div class="m">'+esc(x.heure)+' · '+esc(x.chantierNom)+' → '+esc(x.chauffeurNom)+' · '+((x.tours||[]).filter(function(t){return t.arrive}).length)+'/'+(x.nbTours||1)+' tour(s)</div><div class="row"><span class="tag st-'+x.etat+'">'+etapeLabel(x.etat)+'</span><button class="btn s r" data-a="m-del" data-id="'+x.id+'">🗑️</button></div></div>'});
+    h+='</div>';
+  });
+  return h+'</div>';
+}
+function envoyerProgramme(){
+  var jour=$("#p-jour").value,c=chantier($("#p-ch").value),ct=chantier($("#p-ct").value),heure=$("#p-heure").value,note=$("#p-note").value.trim();
+  var nbT=Math.max(1,Math.min(20,parseInt($("#p-tours").value,10)||1));
+  var ids=[].slice.call(document.querySelectorAll(".p-cf:checked")).map(function(i){return i.value});
+  if(!jour){toast("Choisis le jour");return}if(!c){toast("Choisis le chantier");return}if(!ids.length){toast("Coche au moins un chauffeur");return}
+  var b=db.batch();
+  ids.forEach(function(id){var m=D.membres.find(function(x){return x.id===id});var ref=teamRef.collection("missions").doc();
+    b.set(ref,{jour:jour,heure:heure,chantierId:c.id,chantierNom:c.nom,lat:c.lat==null?null:c.lat,lng:c.lng==null?null:c.lng,consignes:c.consignes||"",telChef:c.telChef||"",note:note,
+      centraleId:ct?ct.id:"",centraleNom:ct?ct.nom:"",cLat:ct&&ct.lat!=null?ct.lat:null,cLng:ct&&ct.lng!=null?ct.lng:null,nbTours:nbT,tours:[],
+      chauffeurId:id,chauffeurNom:m?m.nom:"",type:m?m.type:"",etat:"envoye",envoye:maintenant(),recu:"",route:"",arrive:"",fin:"",bonId:"",chef:me.nom})});
+  jourVu=jour;sale=false;
+  b.commit().then(function(){toast("Programme envoyé à "+ids.length+" chauffeur(s) ✓");render()}).catch(err);
+}
+
+/* ---------- CHEF : suivi ---------- */
+function vSuivi(){
+  var h='<div class="card"><div class="row sp"><div class="t">📡 Suivi</div><input type="date" id="s-jour" value="'+(jourVu||aujourdhui())+'" style="width:auto"></div><div class="m">Mis à jour en direct.</div></div>';
+  var L=D.missions.filter(function(x){return x.jour===(jourVu||aujourdhui())});
+  if(!L.length)return h+'<div class="empty">Rien de programmé ce jour-là.</div>';
+  var parCh={};L.forEach(function(x){(parCh[x.chantierNom]=parCh[x.chantierNom]||[]).push(x)});
+  Object.keys(parCh).forEach(function(k){
+    h+='<div class="card"><div class="t">'+esc(k)+'</div>';
+    parCh[k].forEach(function(x){
+      h+='<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row sp"><b>'+typeLabel(x.type)+' '+esc(x.chauffeurNom)+'</b><span class="tag st-'+x.etat+'">'+etapeLabel(x.etat)+'</span></div><div class="m">Prévu '+esc(x.heure)+(x.centraleNom?' · 🏭 '+esc(x.centraleNom):'')+' · '+resumeTours(x)+'</div>'+listeTours(x,true)+'</div>';
+    });
+    h+='</div>';
+  });
+  return h;
+}
+
+/* ---------- CHAUFFEUR : tournée ---------- */
+function resumeTours(x){var t=x.tours||[],f=t.filter(function(y){return y.arrive}),ton=f.reduce(function(a,y){return a+(parseFloat(String(y.tonnage||"").replace(",","."))||0)},0);return f.length+'/'+(x.nbTours||1)+' tour(s) faits'+(ton?' · '+(Math.round(ton*10)/10)+' t livrées':'')}
+function listeTours(x,lien){
+  var t=x.tours||[];if(!t.length)return "";
+  return '<div style="margin-top:6px">'+t.map(function(y){return '<div class="m">Tour '+y.n+' : '+(y.charge?'🏭 '+esc(y.charge.split(" ").pop()):(y.depart?'🛣️ '+esc(y.depart.split(" ").pop()):''))+(y.tonnage?' · '+esc(y.tonnage)+' t':'')+(y.ticket?' · ticket '+esc(y.ticket):'')+(y.arrive?' · 📍 '+esc(y.arrive.split(" ").pop()):'')+'</div>'}).join("")+(lien&&x.bonId?'<div class="acts"><button class="btn s" data-a="voir-bon" data-id="'+x.bonId+'">📄 Voir le bon signé</button></div>':'')+'</div>';
+}
+function vTournee(){
+  var L=D.missions.filter(function(x){return x.chauffeurId===uid&&x.jour>=aujourdhui()});
+  if(!L.length)return '<div class="empty">Aucun chantier programmé pour toi.<br><br>Ton chef t\'enverra le programme ici.</div>';
+  var h="",dernier="";
+  L.forEach(function(x){
+    if(x.jour!==dernier){h+='<div class="t" style="margin:14px 4px 6px">'+(x.jour===aujourdhui()?"Aujourd'hui":x.jour===demain()?"Demain":"")+' '+jourTxt(x.jour)+'</div>';dernier=x.jour}
+    var nb=x.nbTours||1,t=x.tours||[],last=t[t.length-1],ouvert=last&&!last.arrive;
+    h+='<div class="card"><div class="row sp"><div><div class="big">'+esc(x.heure)+'</div><div class="t">'+esc(x.chantierNom)+'</div></div><span class="tag st-'+x.etat+'">'+etapeLabel(x.etat)+'</span></div>';
+    h+='<div class="m">'+(x.centraleNom?'🏭 Chargement : '+esc(x.centraleNom)+' · ':'')+'<b>'+nb+' tour(s)</b> · '+resumeTours(x)+'</div>';
+    if(x.note)h+='<div class="m">📦 '+esc(x.note)+'</div>';
+    if(x.consignes)h+='<div class="m">📝 '+esc(x.consignes)+'</div>';
+    if(x.telChef)h+='<div class="m">📞 Chef : '+esc(x.telChef)+'</div>';
+    h+='<div class="acts">';
+    if(x.cLat!=null)h+='<a class="btn s" href="'+lienWaze({lat:x.cLat,lng:x.cLng})+'" target="_blank" rel="noopener">🏭 Waze centrale</a>';
+    h+=(x.lat!=null?'<a class="btn b" href="'+lienWaze(x)+'" target="_blank" rel="noopener">🚗 Waze chantier</a><a class="btn s" href="'+lienMaps(x)+'" target="_blank" rel="noopener">🗺️ Maps</a>':'<span class="m">⚠️ Pas de point GPS chantier</span>')+(x.telChef?'<a class="btn s" href="tel:'+esc(x.telChef.replace(/\s/g,""))+'">📞 Appeler</a>':'')+'</div>';
+    h+='<div class="steps">';
+    if(x.etat==="envoye")h+='<button class="btn g" data-a="recu" data-id="'+x.id+'">✅ J\'ai bien reçu</button>';
+    else if(ouvert)h+='<button class="btn g" data-a="tour-arrive" data-id="'+x.id+'">📍 Livré au chantier (tour '+last.n+'/'+nb+')</button>';
+    else if(t.length<nb)h+='<button class="btn p" data-a="tour-new" data-id="'+x.id+'">'+(x.centraleId?'🏭 Chargé à la centrale':'🛣️ Je pars')+' (tour '+(t.length+1)+'/'+nb+')</button>';
+    else if(!x.bonId)h+='<button class="btn g" data-a="signer" data-id="'+x.id+'">✍️ Faire signer le bon ('+nb+' tour'+(nb>1?'s':'')+')</button>';
+    else h+='<button class="btn s" data-a="voir-bon" data-id="'+x.bonId+'">📄 Voir le bon signé</button>';
+    h+='</div>'+listeTours(x,false)+'</div>';
+  });
+  return h;
+}
+function majMission(id,o,msg,apres){teamRef.collection("missions").doc(id).update(o).then(function(){if(msg)toast(msg);if(apres)apres()}).catch(err)}
+function mission(id){return D.missions.find(function(m){return m.id===id})}
+function nouveauTour(id){
+  var x=mission(id);if(!x)return;var t=(x.tours||[]).slice(),n=t.length+1;
+  if(!x.centraleId){t.push({n:n,depart:maintenant()});majMission(id,{tours:t,etat:"route",route:x.route||maintenant()},"Tour "+n+" : en route ✓");return}
+  ouvrir('<div class="t">🏭 Chargement – tour '+n+'/'+(x.nbTours||1)+'</div><div class="m">'+esc(x.centraleNom)+'</div><label>Tonnage chargé (t)</label><input id="tc-ton" inputmode="decimal" placeholder="ex. 18"><label>N° du ticket de pesée</label><input id="tc-tk" placeholder="ex. 004512"><div class="acts"><button class="btn p" data-a="tour-charge-ok" data-id="'+id+'">✅ Chargé, je pars</button><button class="btn" data-a="fermer">Annuler</button></div>');
+}
+function chargeOk(id){
+  var x=mission(id);if(!x)return;var ton=$("#tc-ton").value.trim();if(!ton){toast("Écris le tonnage chargé");return}
+  var t=(x.tours||[]).slice(),n=t.length+1;t.push({n:n,charge:maintenant(),tonnage:ton,ticket:$("#tc-tk").value.trim()});
+  fermer();majMission(id,{tours:t,etat:"charge"},"Tour "+n+" : chargé "+ton+" t ✓");
+}
+function tourArrive(id){
+  var x=mission(id);if(!x)return;var t=(x.tours||[]).map(function(y){return Object.assign({},y)}),l=t[t.length-1];if(!l)return;
+  l.arrive=maintenant();var der=t.length>=(x.nbTours||1);
+  majMission(id,{tours:t,etat:der?"arrive":"attente",arrive:x.arrive||l.arrive},der?"Dernier tour livré ✓ Fais signer le bon":"Tour "+l.n+" livré ✓",function(){if(der)ouvrirBon(id)});
+}
+
+/* ---------- Bons ---------- */
+function setupPad(id){
+  var el=$("#"+id);if(!el)return;var r=el.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+  el.width=Math.max(1,r.width*dpr);el.height=Math.max(1,r.height*dpr);
+  var ctx=el.getContext("2d");ctx.scale(dpr,dpr);ctx.lineWidth=2.5;ctx.lineCap="round";ctx.lineJoin="round";ctx.strokeStyle="#111";
+  var o={el:el,ctx:ctx,traits:0,on:false};pads[id]=o;
+  function pos(e){var b=el.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top}}
+  el.addEventListener("pointerdown",function(e){o.on=true;try{el.setPointerCapture(e.pointerId)}catch(x){}var p=pos(e);ctx.beginPath();ctx.moveTo(p.x,p.y);o.traits++});
+  el.addEventListener("pointermove",function(e){if(!o.on)return;var p=pos(e);ctx.lineTo(p.x,p.y);ctx.stroke()});
+  ["pointerup","pointercancel","pointerleave"].forEach(function(ev){el.addEventListener(ev,function(){o.on=false})});
+}
+function padImg(id){var o=pads[id],w=360,h=Math.round(360*o.el.height/o.el.width)||150,c=document.createElement("canvas");c.width=w;c.height=h;var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(o.el,0,0,w,h);return c.toDataURL("image/jpeg",0.6)}
+function ouvrirBon(id){
+  var x=mission(id);if(!x)return;var tt=(x.tours||[]),tot=tt.reduce(function(a,y){return a+(parseFloat(String(y.tonnage||"").replace(",","."))||0)},0),l={tonnage:tot?String(Math.round(tot*10)/10):""};
+  var h='<div class="t">Bon – '+esc(x.chantierNom)+'</div><div class="m">'+tt.length+' tour(s) livré(s)</div>'+listeTours(x,false);
+  h+='<label>Immatriculation</label><input id="b-immat" placeholder="ex. GA-123-BC">';
+  if(x.type==="enrobe")h+='<label>Type d\'enrobé</label><input id="b-1" placeholder="ex. BBSG 0/10"><label>Tonnage total (t)</label><input id="b-2" inputmode="decimal" placeholder="ex. 18" value="'+esc(l.tonnage||"")+'">';
+  else if(x.type==="porte")h+='<label>Engin livré</label><input id="b-1" placeholder="ex. Finisseur"><label>Engin récupéré</label><input id="b-2" placeholder="ex. Raboteuse">';
+  else h+='<label>Travail fait / durée</label><input id="b-1" placeholder="ex. 3h30 de balayage"><input id="b-2" type="hidden">';
+  h+='<label>Réserves / remarques</label><textarea id="b-res" placeholder="Rien à signaler"></textarea>';
+  h+='<label>Signature du chauffeur ('+esc(me.nom)+')</label><canvas id="pa" class="pad"></canvas><div class="acts"><button class="btn s" data-a="pad-clear" data-p="pa">Effacer</button></div>';
+  h+='<label>Nom du chef / réceptionnaire *</label><input id="b-chef" placeholder="Nom en clair">';
+  h+='<label>Signature du chef / réceptionnaire</label><canvas id="pb" class="pad"></canvas><div class="acts"><button class="btn s" data-a="pad-clear" data-p="pb">Effacer</button></div>';
+  h+='<div class="acts"><button class="btn g" data-a="bon-ok" data-id="'+id+'">✅ Valider le bon (fin de chantier)</button><button class="btn" data-a="fermer">Plus tard</button></div>';
+  ouvrir(h);setupPad("pa");setupPad("pb");
+}
+function validerBon(id){
+  var x=mission(id);if(!x)return;var t=(x.tours||[]).map(function(y){return Object.assign({},y)}),l=t[0];
+  var chef=$("#b-chef").value.trim();
+  if(!pads.pa||!pads.pa.traits||!pads.pb||!pads.pb.traits){toast("Les deux signatures sont nécessaires");return}
+  if(!chef){toast("Écris le nom du chef / réceptionnaire");return}
+  var n=new Date(),num="LB-"+n.getFullYear()+p2(n.getMonth()+1)+p2(n.getDate())+"-"+p2(n.getHours())+p2(n.getMinutes())+"-"+uid.slice(0,3).toUpperCase();
+  var ref=teamRef.collection("bons").doc();
+  var bon={numero:num,jour:x.jour,cree:n.toISOString(),date:maintenant(),missionId:id,chantier:x.chantierNom,lat:x.lat,lng:x.lng,chauffeurId:uid,chauffeur:me.nom,type:x.type,
+    immat:$("#b-immat").value.trim(),ex1:$("#b-1").value.trim(),ex2:$("#b-2").value.trim(),reserves:$("#b-res").value.trim(),
+    arrivee:x.arrive||(l?(l.arrive||""):""),fin:maintenant(),tours:t,centrale:x.centraleNom||"",nomChef:chef,sigChauffeur:padImg("pa"),sigChef:padImg("pb"),entreprise:ENTREPRISE};
+  var b=db.batch();b.set(ref,bon);var upd={bonId:ref.id,etat:"fin",fin:bon.fin};
+  b.update(teamRef.collection("missions").doc(id),upd);
+  b.commit().then(function(){toast("Bon "+num+" signé ✓")}).catch(err);
+  fermer();
+}
+function vBons(){
+  var L=me.role==="chef"?D.bons:D.bons.filter(function(b){return b.chauffeurId===uid});
+  if(!L.length)return '<div class="empty">Aucun bon ces 7 derniers jours.</div>';
+  return L.map(function(b){return '<div class="card"><div class="row sp"><div><div class="t">'+esc(b.chantier)+'</div><div class="m">'+esc(b.numero)+' · '+esc(b.date)+' · '+esc(b.chauffeur)+'</div></div><div class="row"><button class="btn s" data-a="voir-bon" data-id="'+b.id+'">📄 Voir</button><button class="btn s p" data-a="pdf" data-id="'+b.id+'">⬇️ PDF</button></div></div></div>'}).join("");
+}
+function lab(b){return b.type==="enrobe"?["Type d'enrobé","Tonnage (t)"]:b.type==="porte"?["Engin livré","Engin récupéré"]:["Travail fait",""]}
+function voirBon(id){
+  var b=D.bons.find(function(x){return x.id===id});if(!b){toast("Bon introuvable");return}
+  var l=lab(b);
+  var h='<div class="bon"><div class="t">'+esc(b.entreprise)+' – Bon</div><div class="m">N° '+esc(b.numero)+' · '+esc(b.date)+'</div><p><b>Chantier :</b> '+esc(b.chantier)+(b.lat!=null?' ('+b.lat+', '+b.lng+')':'')+(b.centrale?'<br><b>Centrale :</b> '+esc(b.centrale):'')+'<br><b>Intervenant :</b> '+typeLabel(b.type)+' '+esc(b.chauffeur)+(b.immat?' · '+esc(b.immat):'')+'<br><b>Arrivée :</b> '+esc(b.arrivee)+'<br><b>Fin :</b> '+esc(b.fin)+'</p>';
+  if(b.tours&&b.tours.length)h+='<p><b>Tours :</b></p>'+listeTours({tours:b.tours},false);
+  if(b.ex1)h+='<p><b>'+l[0]+' :</b> '+esc(b.ex1)+(b.ex2?'<br><b>'+l[1]+' :</b> '+esc(b.ex2):'')+'</p>';
+  h+='<p><b>Réserves :</b> '+esc(b.reserves||"Aucune")+'</p><p><b>Chauffeur :</b> '+esc(b.chauffeur)+'</p><img src="'+b.sigChauffeur+'" alt=""><p><b>Chef / réceptionnaire :</b> '+esc(b.nomChef)+'</p><img src="'+b.sigChef+'" alt=""></div>';
+  h+='<div class="acts"><button class="btn p" data-a="pdf" data-id="'+b.id+'">⬇️ PDF</button><button class="btn" data-a="fermer">Fermer</button></div>';
+  ouvrir(h);
+}
+function pdf(id){
+  var b=D.bons.find(function(x){return x.id===id});if(!b||!window.jspdf){toast("PDF indisponible");return}
+  var doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"}),y=20,l=lab(b);
+  doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text(b.entreprise,15,y);
+  doc.setFontSize(13);doc.text("BON N° "+b.numero,15,y+=9);doc.setFont("helvetica","normal");doc.setFontSize(11);doc.text("Date : "+b.date,15,y+=7);y+=4;
+  var rows=[["Chantier",b.chantier],["Position",b.lat!=null?b.lat+", "+b.lng:""],["Centrale",b.centrale||""],["Intervenant",b.chauffeur],["Immatriculation",b.immat],["Arrivée",b.arrivee],["Fin",b.fin]];
+  if(b.ex1)rows.push([l[0],b.ex1]);if(b.ex2)rows.push([l[1],b.ex2]);rows.push(["Réserves",b.reserves||"Aucune"]);
+  rows.forEach(function(r){doc.setFont("helvetica","bold");doc.text(r[0]+" :",15,y+=7);doc.setFont("helvetica","normal");doc.text(doc.splitTextToSize(String(r[1]||""),130),60,y)});
+  (b.tours||[]).forEach(function(t){doc.setFont("helvetica","normal");doc.text("Tour "+t.n+" : "+(t.tonnage?t.tonnage+" t":"")+(t.ticket?" · ticket "+t.ticket:"")+(t.charge?" · chargé "+t.charge:"")+(t.arrive?" · livré "+t.arrive:""),15,y+=6)});
+  y+=12;doc.setFont("helvetica","bold");doc.text("Chauffeur : "+b.chauffeur,15,y);try{doc.addImage(b.sigChauffeur,"JPEG",15,y+3,70,38)}catch(e){}
+  y+=50;doc.text("Chef / réceptionnaire : "+b.nomChef,15,y);try{doc.addImage(b.sigChef,"JPEG",15,y+3,70,38)}catch(e){}
+  doc.setFontSize(8);doc.setTextColor(120);doc.text("Généré avec Livrbon – une solution "+b.entreprise,15,287);
+  doc.save(b.numero+".pdf");
+}
+
+/* ---------- Moi ---------- */
+function vMoi(){
+  return '<div class="card"><div class="t">⚙️ Mon compte</div><div class="m">Nom : <b>'+esc(me.nom)+'</b><br>Rôle : <b>'+(me.role==="chef"?"Chef de chantier":"Chauffeur")+'</b>'+(me.type?'<br>Véhicule : '+typeLabel(me.type):'')+'<br>Code équipe : <b>'+esc(me.code)+'</b></div>'+
+  '<div class="acts"><button class="btn r" data-a="deco">Changer de compte / de rôle</button></div></div>'+
+  '<div class="card"><div class="t">👥 Équipe ('+D.membres.length+')</div>'+D.membres.map(function(m){return '<div class="m">'+(m.role==="chef"?"👷":"🚛")+' '+esc(m.nom)+(m.type&&m.role!=="chef"?' · '+typeLabel(m.type):'')+'</div>'}).join("")+'</div>'+
+  '<div class="info">Astuce : dans Chrome, menu ⋮ → « Ajouter à l\'écran d\'accueil » pour avoir Livrbon comme une appli.</div>';
+}
+
+/* ---------- Clics ---------- */
+var roleChoisi="";
+document.addEventListener("click",function(e){
+  var nb=e.target.closest("nav button");if(nb){vue=nb.dataset.v;editChantier=null;sale=false;if(vue==="suivi")jourVu=D.missions.some(function(x){return x.jour===aujourdhui()})?aujourdhui():demain();render();window.scrollTo(0,0);return}
+  if(e.target.id==="modal"){fermer();return}
+  var b=e.target.closest("[data-a]");if(!b)return;if(b.tagName==="A"&&b.getAttribute("href")==="#")e.preventDefault();var a=b.dataset.a,id=b.dataset.id;
+  if(a==="fermer")fermer();
+  else if(a==="role"){
+    var code=$("#l-code").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g,""),nom=$("#l-nom").value.trim();
+    if(code.length<4){toast("Code équipe : 4 caractères minimum");return}if(!nom){toast("Écris ton nom");return}
+    roleChoisi=b.dataset.r;
+    if(roleChoisi==="chef"){me={code:code,nom:nom,role:"chef",tel:""};localStorage.setItem("livrbon-me",JSON.stringify(me));entrer()}
+    else $("#l-type-box").style.display="block";
+  }
+  else if(a==="role-ok"){
+    var code2=$("#l-code").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g,""),nom2=$("#l-nom").value.trim();
+    if(code2.length<4||!nom2){toast("Code et nom obligatoires");return}
+    me={code:code2,nom:nom2,role:"chauffeur",type:$("#l-type").value,tel:$("#l-tel").value.trim()};localStorage.setItem("livrbon-me",JSON.stringify(me));entrer();
+  }
+  else if(a==="deco"){demander("Changer de compte ? (tes données restent en ligne)",function(){localStorage.removeItem("livrbon-me");me=null;unsub.forEach(function(f){f()});unsub=[];vueConnexion()})}
+  else if(a==="ch-new"){editChantier="new";vue="chantier-form";render();window.scrollTo(0,0)}
+  else if(a==="ch-edit"){editChantier=id;vue="chantier-form";render();window.scrollTo(0,0)}
+  else if(a==="ch-annuler"){editChantier=null;vue="chantiers";render()}
+  else if(a==="ch-save")enregistrerChantier(id);
+  else if(a==="ch-del")demander("Supprimer ce chantier ?",function(){teamRef.collection("chantiers").doc(id).delete().catch(err)});
+  else if(a==="gps-ici")gpsIci();
+  else if(a==="carte-sat"){if(!carte)return;surSat=!surSat;if(surSat){carte.removeLayer(fondPlan);fondSat.addTo(carte)}else{carte.removeLayer(fondSat);fondPlan.addTo(carte)}}
+  else if(a==="p-envoyer")envoyerProgramme();
+  else if(a==="m-del")demander("Retirer ce chantier du programme ?",function(){teamRef.collection("missions").doc(id).delete().catch(err)});
+  else if(a==="recu")majMission(id,{etat:"recu",recu:maintenant()},"Reçu ✓");
+  else if(a==="tour-new")nouveauTour(id);
+  else if(a==="tour-charge-ok")chargeOk(id);
+  else if(a==="tour-arrive")tourArrive(id);
+  else if(a==="signer")ouvrirBon(id);
+  else if(a==="pad-clear"){var o=pads[b.dataset.p];if(o){o.ctx.clearRect(0,0,o.el.width,o.el.height);o.traits=0}}
+  else if(a==="bon-ok")validerBon(id);
+  else if(a==="voir-bon")voirBon(id);
+  else if(a==="pdf")pdf(id);
+});
+document.addEventListener("input",function(e){if(vue==="programme"&&$("#app").contains(e.target))sale=true});
+document.addEventListener("change",function(e){
+  if(vue==="programme"&&$("#app").contains(e.target))sale=true;
+  if(e.target.id==="s-jour"){jourVu=e.target.value;render()}
+  if(e.target.id==="p-jour"){jourVu=e.target.value}
+});
+demarrer();
+}
+</script>
+</body>
+</html>
