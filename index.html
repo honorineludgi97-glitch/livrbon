@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1d2320">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Livrbon</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -164,7 +167,7 @@ function vChantiers(){
     h+='<div class="card"><div class="row sp"><div><div class="t">'+esc(c.nom)+'</div>'+(c.centrale?'<div class="m">🏭 Centrale / lieu de chargement</div>':'')+(c.ville?'<div class="m">'+esc(c.ville)+'</div>':'')+'</div><span class="tag '+(ok?"st-arrive":"st-envoye")+'">'+(ok?"Point GPS ✅":"Pas de point ⚠️")+'</span></div>';
     if(c.consignes)h+='<div class="m">📝 '+esc(c.consignes)+'</div>';
     if(c.telChef)h+='<div class="m">📞 '+esc(c.telChef)+'</div>';
-    h+='<div class="acts">'+(ok?'<a class="btn s" href="'+lienWaze(c)+'" target="_blank" rel="noopener">🚗 Waze</a><a class="btn s" href="'+lienMaps(c)+'" target="_blank" rel="noopener">🗺️ Maps</a>':'')+'<button class="btn s" data-a="ch-edit" data-id="'+c.id+'">✏️ Modifier</button><button class="btn s r" data-a="ch-del" data-id="'+c.id+'">🗑️</button></div></div>';
+    h+='<div class="acts">'+(ok?'<a class="btn s" href="'+lienWaze(c)+'" target="_blank" rel="noopener">🚗 Waze</a><a class="btn s" href="'+lienMaps(c)+'" target="_blank" rel="noopener">🗺️ Maps</a>':'')+(ok?'<a class="btn s" href="https://wa.me/?text='+encodeURIComponent((c.centrale?"🏭 ":"📍 ")+c.nom+(c.consignes?"\n"+c.consignes:"")+(c.telChef?"\nContact : "+c.telChef:"")+"\nWaze : "+lienWaze(c))+'" target="_blank" rel="noopener">📲 WhatsApp</a>':'')+'<button class="btn s" data-a="ch-edit" data-id="'+c.id+'">✏️ Modifier</button><button class="btn s r" data-a="ch-del" data-id="'+c.id+'">🗑️</button></div></div>';
   });
   return h;
 }
@@ -215,9 +218,12 @@ function enregistrerChantier(id){
 }
 
 /* ---------- CHEF : programme ---------- */
-function chauffeurs(){return D.membres.slice().sort(function(a,b){return (a.role==="chef")-(b.role==="chef")})}
+function nomCle(n){return String(n||"").trim().toLowerCase()}
+function unique(L){var vus={};return L.filter(function(m){var k=nomCle(m.nom);if(vus[k])return false;vus[k]=1;return true})}
+function estMoi(nom,id){return id===uid||nomCle(nom)===nomCle(me.nom)}
+function chauffeurs(){return unique(D.membres.slice().sort(function(a,b){return (a.role==="chef")-(b.role==="chef")}))}
 function vProgramme(){
-  var h='<div class="card"><div class="t">🗓️ Programmer un chantier</div>';
+  var h=(D.missions.length?'':'<div class="info"><b>Comment ça marche :</b><br>1. 📍 Chantiers : crée la centrale 🏭 et le chantier (point sur la carte).<br>2. 🗓️ Ici : jour, chantier, centrale, nombre de tours, coche les chauffeurs → Envoyer.<br>3. Les chauffeurs voient tout dans 🚛 Ma tournée (toi aussi si tu te coches).<br>4. 📡 Suivi : qui a reçu, chargé, livré, en direct.</div>')+'<div class="card"><div class="t">🗓️ Programmer un chantier</div>';
   if(!D.chantiers.length)return h+'<div class="info">Crée d\'abord un chantier dans 📍 Chantiers.</div></div>';
   h+='<label>Jour</label><input type="date" id="p-jour" value="'+jourVu+'">';
   var chs=D.chantiers.filter(function(c){return !c.centrale}),cts=D.chantiers.filter(function(c){return c.centrale});
@@ -281,7 +287,7 @@ function listeTours(x,lien){
   return '<div style="margin-top:6px">'+t.map(function(y){return '<div class="m">Tour '+y.n+' : '+(y.charge?'🏭 '+esc(y.charge.split(" ").pop()):(y.depart?'🛣️ '+esc(y.depart.split(" ").pop()):''))+(y.tonnage?' · '+esc(y.tonnage)+' t':'')+(y.ticket?' · ticket '+esc(y.ticket):'')+(y.arrive?' · 📍 '+esc(y.arrive.split(" ").pop()):'')+'</div>'}).join("")+(lien&&x.bonId?'<div class="acts"><button class="btn s" data-a="voir-bon" data-id="'+x.bonId+'">📄 Voir le bon signé</button></div>':'')+'</div>';
 }
 function vTournee(){
-  var L=D.missions.filter(function(x){return x.chauffeurId===uid&&x.jour>=aujourdhui()});
+  var L=D.missions.filter(function(x){return estMoi(x.chauffeurNom,x.chauffeurId)&&x.jour>=aujourdhui()});
   if(!L.length)return '<div class="empty">Aucun chantier programmé pour toi.<br><br>Ton chef t\'enverra le programme ici.</div>';
   var h="",dernier="";
   L.forEach(function(x){
@@ -365,7 +371,7 @@ function validerBon(id){
   fermer();
 }
 function vBons(){
-  var L=me.role==="chef"?D.bons:D.bons.filter(function(b){return b.chauffeurId===uid});
+  var L=me.role==="chef"?D.bons:D.bons.filter(function(b){return estMoi(b.chauffeur,b.chauffeurId)});
   if(!L.length)return '<div class="empty">Aucun bon ces 7 derniers jours.</div>';
   return L.map(function(b){return '<div class="card"><div class="row sp"><div><div class="t">'+esc(b.chantier)+'</div><div class="m">'+esc(b.numero)+' · '+esc(b.date)+' · '+esc(b.chauffeur)+'</div></div><div class="row"><button class="btn s" data-a="voir-bon" data-id="'+b.id+'">📄 Voir</button><button class="btn s p" data-a="pdf" data-id="'+b.id+'">⬇️ PDF</button></div></div></div>'}).join("");
 }
@@ -399,7 +405,7 @@ function pdf(id){
 function vMoi(){
   return '<div class="card"><div class="t">⚙️ Mon compte</div><div class="m">Nom : <b>'+esc(me.nom)+'</b><br>Rôle : <b>'+(me.role==="chef"?"Chef de chantier":"Chauffeur")+'</b>'+(me.type?'<br>Véhicule : '+typeLabel(me.type):'')+'<br>Code équipe : <b>'+esc(me.code)+'</b></div>'+
   '<div class="acts"><button class="btn r" data-a="deco">Changer de compte / de rôle</button></div></div>'+
-  '<div class="card"><div class="t">👥 Équipe ('+D.membres.length+')</div>'+D.membres.map(function(m){return '<div class="m">'+(m.role==="chef"?"👷":"🚛")+' '+esc(m.nom)+(m.type&&m.role!=="chef"?' · '+typeLabel(m.type):'')+'</div>'}).join("")+'</div>'+
+  '<div class="card"><div class="t">👥 Équipe ('+unique(D.membres).length+')</div>'+unique(D.membres).map(function(m){return '<div class="m">'+(m.role==="chef"?"👷":"🚛")+' '+esc(m.nom)+(m.type&&m.role!=="chef"?' · '+typeLabel(m.type):'')+'</div>'}).join("")+'</div>'+
   '<div class="info">Astuce : dans Chrome, menu ⋮ → « Ajouter à l\'écran d\'accueil » pour avoir Livrbon comme une appli.</div>';
 }
 
